@@ -927,29 +927,22 @@ if (typeof window !== "undefined") window.Core = Core;
 
     if (state.rounds.length >= state.plannedRounds && allRoundsComplete()) {
       banner.innerHTML = '<div class="banner ok">Tournament finished — final standings are on the Standings tab.</div>';
-      pairBtn.disabled = true; unpairBtn.disabled = true;
-    } else if (rn < next) {
       pairBtn.disabled = true;
-      unpairBtn.disabled = false;
-      banner.innerHTML = '<div class="banner">Round ' + rn + ' of ' + state.plannedRounds +
-        '. Enter all results to enable pairing of round ' + (rn + 1) + '.</div>';
+    } else if (!state.players.length) {
+      pairBtn.disabled = true;
+      banner.innerHTML = '<div class="banner error">No players registered. Add players on the Players tab first.</div>';
+    } else if (state.players.length < 2) {
+      pairBtn.disabled = true;
+      banner.innerHTML = '<div class="banner error">At least 2 players are needed to pair a round.</div>';
+    } else if (!allRoundsComplete()) {
+      pairBtn.disabled = true;
+      const r = state.rounds.length;
+      banner.innerHTML = '<div class="banner error">Round ' + r + ' is not complete — enter all results before pairing round ' + (r + 1) + '.</div>';
     } else {
-      unpairBtn.disabled = true;
-      if (!state.players.length) {
-        pairBtn.disabled = true;
-        banner.innerHTML = '<div class="banner error">No players registered. Add players on the Players tab first.</div>';
-      } else if (state.players.length < 2) {
-        pairBtn.disabled = true;
-        banner.innerHTML = '<div class="banner error">At least 2 players are needed to pair a round.</div>';
-      } else if (state.rounds.length && !allRoundsComplete()) {
-        pairBtn.disabled = true;
-        const r = state.rounds.length;
-        banner.innerHTML = '<div class="banner error">Round ' + r + ' is not complete — enter all results before pairing round ' + (r + 1) + '.</div>';
-      } else {
-        pairBtn.disabled = false;
-        banner.innerHTML = '<div class="banner ok">Ready to pair round ' + next + ' of ' + state.plannedRounds + '.</div>';
-      }
+      pairBtn.disabled = false;
+      banner.innerHTML = '<div class="banner ok">Ready to pair round ' + next + ' of ' + state.plannedRounds + '. Click the Pair round button above.</div>';
     }
+    unpairBtn.disabled = !(rn >= 1 && rn <= state.rounds.length);
 
     const table = $("#round-table");
     const rIdx = rn - 1;
