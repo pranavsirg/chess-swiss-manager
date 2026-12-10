@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Swiss Chess Tournament Manager (FIDE Rules)</title>
+<title>Pranav Mehta's Chess Tournament Organiser</title>
 <style>
   :root {
     --bg: #f4f5f7;
@@ -85,18 +85,29 @@
   kbd { background: #eef1f6; border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; font-size: 11px; }
   dialog { border: 1px solid var(--border); border-radius: 8px; padding: 16px; max-width: 480px; width: 92%; }
   dialog::backdrop { background: rgba(0,0,0,.35); }
+  .print-head { display: none; }
+  @page { size: A4; margin: 16mm 13mm 18mm 24mm; }
   @media print {
     header, nav.tabs, .no-print, button, select, dialog { display: none !important; }
-    body { background: #fff; }
+    body { background: #fff; font-size: 12px; }
     main { padding: 0; max-width: none; }
-    section.panel { border: none; padding: 0; margin: 0 0 16px; page-break-inside: avoid; }
+    section.panel { border: none; padding: 0; margin: 0 0 14px; page-break-inside: auto; }
+    tr { page-break-inside: avoid; }
+    thead { display: table-header-group; }
+    th, td { border-color: #555; }
+    .print-head {
+      display: block; margin-bottom: 12px; border-bottom: 2px solid #000; padding-bottom: 8px;
+    }
+    .print-head .ph-title { font-size: 17pt; font-weight: 700; }
+    .print-head .ph-sub { font-size: 10pt; margin-top: 3px; }
+    .print-head .ph-app { font-size: 8pt; color: #444; text-align: right; margin-top: 4px; }
   }
 </style>
 </head>
 <body>
 
 <header>
-  <h1>&#9822; Swiss Chess Tournament Manager <span class="meta">(FIDE Dutch System)</span></h1>
+  <h1>&#9822; Pranav Mehta's Chess Tournament Organiser <span class="meta">(FIDE Dutch System)</span></h1>
   <span class="meta" id="hdr-tournament"></span>
   <span class="meta" id="hdr-progress"></span>
   <div class="toolbar">
@@ -131,6 +142,9 @@
             <option value="buchholz">Buchholz, Buc-1, SB, Wins, Black wins</option>
           </select>
         </div>
+        <div><label>Date</label><input id="t-date" type="date"></div>
+        <div><label>Organiser</label><input id="t-organiser" type="text" style="width:170px" placeholder="Organiser name"></div>
+        <div><label>Venue</label><input id="t-venue" type="text" style="width:150px" placeholder="City / venue"></div>
         <div><button id="btn-apply-settings">Apply</button></div>
       </div>
     </section>
@@ -170,6 +184,7 @@
   <!-- ============ ROUND ============ -->
   <div id="view-round" style="display:none">
     <div id="round-banner"></div>
+    <div class="print-head" id="print-head-round"></div>
     <section class="panel">
       <h2 id="round-title">Round</h2>
       <div class="row no-print" style="margin-bottom:8px">
@@ -185,7 +200,8 @@
   <!-- ============ STANDINGS ============ -->
   <div id="view-standings" style="display:none">
     <section class="panel">
-      <h2>Standings <button id="btn-print-standings" class="no-print" style="float:right">Print standings</button></h2>
+      <div class="print-head" id="print-head-standings"></div>
+    <h2>Standings <button id="btn-print-standings" class="no-print" style="float:right">Print standings</button></h2>
       <div class="scroll-x" id="standings-table"></div>
     </section>
   </div>
@@ -193,7 +209,8 @@
   <!-- ============ CROSS TABLE ============ -->
   <div id="view-crosstable" style="display:none">
     <section class="panel">
-      <h2>Cross table</h2>
+      <div class="print-head" id="print-head-crosstable"></div>
+    <h2>Cross table</h2>
       <div class="scroll-x" id="crosstable"></div>
     </section>
   </div>
@@ -246,6 +263,9 @@ const Core = (() => {
   function blankTournament() {
     return {
       name: "",
+      tournamentDate: "",
+      organiser: "",
+      venue: "",
       plannedRounds: 9,
       tiebreak: "standard",
       players: [],
@@ -744,6 +764,24 @@ if (typeof window !== "undefined") window.Core = Core;
     return (Math.round(x * 100) / 100).toFixed(x % 1 ? 1 : 0);
   }
 
+  function fmtDate(iso) {
+    if (!iso) return "";
+    const d = new Date(iso + "T00:00:00");
+    if (isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
+  }
+
+  function printHeadHTML(title) {
+    const bits = [];
+    if (state.tournamentDate) bits.push("Date: " + fmtDate(state.tournamentDate));
+    if (state.venue) bits.push("Venue: " + esc(state.venue));
+    if (state.organiser) bits.push("Organiser: " + esc(state.organiser));
+    return '<div class="ph-title">' + esc(state.name || "Chess Tournament") + '</div>' +
+      '<div class="ph-sub">' + esc(title) +
+      (bits.length ? " &nbsp;·&nbsp; " + bits.join(" &nbsp;·&nbsp; ") : "") + '</div>' +
+      '<div class="ph-app">Pranav Mehta\'s Chess Tournament Organiser · FIDE Dutch system pairings</div>';
+  }
+
   function allRoundsComplete() {
     for (let r = 1; r <= state.rounds.length; r++)
       if (!Core.roundComplete(state, r)) return false;
@@ -792,7 +830,7 @@ if (typeof window !== "undefined") window.Core = Core;
       t.innerHTML = '<p class="muted">No players yet. Add players above or load the demo list.</p>';
       return;
     }
-    let html = '<table><tr><th class="num">#</th><th>Title</th><th>Name</th><th class="num">Rating</th><th>Fed</th><th class="num">Pts</th><th>Half-point byes</th><th class="num">Active</th><th></th></tr>';
+    let html = '<table><thead><tr><th class="num">#</th><th>Title</th><th>Name</th><th class="num">Rating</th><th>Fed</th><th class="num">Pts</th><th>Half-point byes</th><th class="num">Active</th><th></th></tr></thead>';
     const pts = Core.points(state, state.rounds.length);
     state.players.forEach((p, i) => {
       html += '<tr>' +
@@ -907,6 +945,9 @@ if (typeof window !== "undefined") window.Core = Core;
       roundCursor = Math.min(roundCursor, state.rounds.length);
     }
     state.name = name;
+    state.tournamentDate = $("#t-date").value;
+    state.organiser = $("#t-organiser").value.trim();
+    state.venue = $("#t-venue").value.trim();
     state.plannedRounds = rounds;
     save(); render();
   });
@@ -916,6 +957,9 @@ if (typeof window !== "undefined") window.Core = Core;
   function renderRound() {
     const banner = $("#round-banner");
     banner.innerHTML = "";
+    const phRound = Math.min(state.rounds.length + 1, state.plannedRounds);
+    $("#print-head-round").innerHTML = printHeadHTML(
+      "Round " + phRound + " of " + state.plannedRounds + " — Pairings");
 
     const rn = Math.min(roundCursor, state.plannedRounds);
     const next = state.rounds.length + 1;
@@ -952,7 +996,7 @@ if (typeof window !== "undefined") window.Core = Core;
     }
     const round = state.rounds[rIdx];
     const pts = Core.points(state, rIdx);
-    let html = '<table><tr><th class="num">Board</th><th>White</th><th class="num">Rtg</th><th class="num">Pts</th><th>Result</th><th class="num">Pts</th><th class="num">Rtg</th><th>Black</th></tr>';
+    let html = '<table><thead><tr><th class="num">Board</th><th>White</th><th class="num">Rtg</th><th class="num">Pts</th><th>Result</th><th class="num">Pts</th><th class="num">Rtg</th><th>Black</th></tr></thead>';
     for (const g of round.pairings) {
       if (g.black === null) {
         const label = g.halfBye ? "Half-point bye (½)" : "Pairing-allocated bye (1)";
@@ -1029,15 +1073,17 @@ if (typeof window !== "undefined") window.Core = Core;
 
   function renderStandings() {
     const el = $("#standings-table");
+    $("#print-head-standings").innerHTML = printHeadHTML(
+      "Standings" + (state.rounds.length ? " — after round " + state.rounds.length : ""));
     if (!state.players.length) {
       el.innerHTML = '<p class="muted">No players yet.</p>';
       return;
     }
     const rows = Core.standings(state);
     let rank = 0, prev = null;
-    let html = '<table><tr><th class="num">#</th><th>Title</th><th>Name</th><th>Fed</th><th class="num">Rtg</th>' +
+    let html = '<table><thead><tr><th class="num">#</th><th>Title</th><th>Name</th><th>Fed</th><th class="num">Rtg</th>' +
       '<th class="num">Pts</th><th class="num">Buc-1</th><th class="num">Buch</th><th class="num">SB</th>' +
-      '<th class="num">W</th><th class="num">BW</th><th class="num">Played</th></tr>';
+      '<th class="num">W</th><th class="num">BW</th><th class="num">Played</th></tr></thead>';
     rows.forEach((row, i) => {
       const tie = prev && prev.points === row.points &&
         prev.buchholzCut1 === row.buchholzCut1 && prev.buchholz === row.buchholz && prev.sb === row.sb;
@@ -1067,6 +1113,7 @@ if (typeof window !== "undefined") window.Core = Core;
 
   function renderCross() {
     const el = $("#crosstable");
+    $("#print-head-crosstable").innerHTML = printHeadHTML("Cross table");
     if (!state.players.length) { el.innerHTML = '<p class="muted">No players yet.</p>'; return; }
     const ps = Core.standings(state).map(r => r.player);
 
@@ -1078,9 +1125,9 @@ if (typeof window !== "undefined") window.Core = Core;
       }
     const pts = Core.points(state, state.rounds.length);
 
-    let html = '<table><tr><th class="num">#</th><th>Name</th>';
+    let html = '<table><thead><tr><th class="num">#</th><th>Name</th>';
     ps.forEach((p, i) => html += '<th class="num">' + (i + 1) + '</th>');
-    html += '<th class="num">Pts</th></tr>';
+    html += '<th class="num">Pts</th></tr></thead>';
     ps.forEach((p, i) => {
       html += '<tr><td class="num">' + (i + 1) + '</td><td style="white-space:nowrap">' + esc(p.name) + '</td>';
       ps.forEach((q, j) => {
@@ -1162,6 +1209,9 @@ if (typeof window !== "undefined") window.Core = Core;
 
   function syncSettings() {
     $("#t-name").value = state.name || "";
+    $("#t-date").value = state.tournamentDate || "";
+    $("#t-organiser").value = state.organiser || "";
+    $("#t-venue").value = state.venue || "";
     $("#t-rounds").value = state.plannedRounds;
     $("#t-tiebreak").value = state.tiebreak || "standard";
   }
